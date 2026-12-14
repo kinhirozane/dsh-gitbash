@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git Bash",
+    "description": "在 Windows 上通过 Git Bash 运行 Agent 的 bash 工具。Git Bash 执行器挂载在 standard、PTC 和 cordis 三个 Agent 预设内独立的 shell 隔离域中，宿主 PowerShell 执行器和其他预设的 shell 不受影响。选择这些预设新建会话即可获得 bash 工具，这些预设不再提供 pwsh。在本机的 Windows 沙箱下，受限模式（read-only、workspace-write）无法启动 MSYS2 运行时：调用会以 SANDBOX_UNAVAILABLE 失败关闭，命令不会执行，因此 Git Bash 会话需使用 danger-full-access 权限预设。"
+  }
+}

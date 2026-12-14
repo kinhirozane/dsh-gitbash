@@ -1,0 +1,58 @@
+{
+  "name": "dsh-gitbash",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "Runs the DeepSeek Harness (DSH) bash tool through Git Bash on Windows.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "git-bash.js",
+    "presets",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./presets/standard.patch.yml",
+        "./presets/ptc.patch.yml",
+        "./presets/cordis.patch.yml"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "0.3.0-rc.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-bash-local": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-sandbox": "0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "^3.20.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:kinhirozane/dsh-gitbash.git"
+  },
+  "homepage": "https://github.com/kinhirozane/dsh-gitbash#readme",
+  "bugs": {
+    "url": "https://github.com/kinhirozane/dsh-gitbash/issues"
+  },
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "git-bash",
+    "bash",
+    "windows",
+    "shell"
+  ]
+}
