@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Git Bash",
-    "description": "Runs the agent's bash tool through Git Bash on Windows. The Git Bash executor is mounted inside the standard, PTC, and cordis agent presets in an isolated shell realm, so the Host PowerShell executor and the other presets keep their own shell. Pick one of those presets for a session to get the bash tool; those presets no longer offer pwsh. Confined modes (read-only, workspace-write) cannot start the MSYS2 runtime under the Windows sandbox on this host: the call fails closed with SANDBOX_UNAVAILABLE and no command runs, so use the danger-full-access permission preset for Git Bash sessions."
+    "description": "Use Git Bash as the agent's Bash shell on Windows. Requires the danger-full-access permission preset."
   }
 }

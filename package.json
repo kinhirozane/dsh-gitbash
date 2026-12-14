@@ -1,6 +1,6 @@
 {
   "name": "@kinhirozane/dsh-gitbash",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "description": "Runs the DeepSeek Harness (DSH) bash tool through Git Bash on Windows.",
   "type": "module",
