@@ -36,7 +36,7 @@
           shell: true
         config:
           - id: gitbash-executor
-            name: dsh-gitbash
+            name: '@kinhirozane/dsh-gitbash'
           - id: tool-bash
             name: '@deepseek-ai/dsh-tool-bash'
       - id: tool-fs

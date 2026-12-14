@@ -1,8 +1,8 @@
-# dsh-gitbash
+# @kinhirozane/dsh-gitbash
 
 A Git Bash shell integration for [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness).
 
-`dsh-gitbash` provides a native Git Bash environment for DSH agents on Windows. It enables the `bash` tool to execute commands through Git for Windows in the `standard`, `ptc`, and `cordis` presets.
+`@kinhirozane/dsh-gitbash` provides a native Git Bash environment for DSH agents on Windows. It enables the `bash` tool to execute commands through Git for Windows in the `standard`, `ptc`, and `cordis` presets.
 
 ## Features
 
@@ -24,6 +24,8 @@ If Git Bash cannot be detected automatically, its executable path can be specifi
 
 ## Installation
 
+The first public release is the public scoped package `@kinhirozane/dsh-gitbash` on the official npm Registry.
+
 Install the latest version with the DSH CLI.
 
 <details>
@@ -32,7 +34,7 @@ Install the latest version with the DSH CLI.
 Use the `dsh` CLI bundled with DSH Desktop (not the standalone CLI installed from npm). Completely exit DSH Desktop before running a profile-management command.
 
 ```powershell
-dsh plugin --profile desktop add dsh-gitbash@latest
+dsh plugin --profile desktop add '@kinhirozane/dsh-gitbash@latest'
 ```
 
 </details>
@@ -43,7 +45,7 @@ dsh plugin --profile desktop add dsh-gitbash@latest
 Use the ordinary `dsh` CLI.
 
 ```powershell
-dsh plugin --profile web add dsh-gitbash@latest
+dsh plugin --profile web add '@kinhirozane/dsh-gitbash@latest'
 ```
 
 </details>
@@ -93,7 +95,7 @@ Other Windows configurations have not been verified, so sandbox behavior may var
 
 ## Upgrading
 
-Upgrade by running the same `add dsh-gitbash@latest` command again; there is no need to uninstall first.
+Upgrade by running the same `add @kinhirozane/dsh-gitbash@latest` command again; there is no need to uninstall first.
 
 <details>
 <summary><strong>DSH Desktop</strong></summary>
@@ -101,7 +103,7 @@ Upgrade by running the same `add dsh-gitbash@latest` command again; there is no 
 Use the `dsh` CLI bundled with DSH Desktop (not the standalone CLI installed from npm). Completely exit DSH Desktop before running a profile-management command.
 
 ```powershell
-dsh plugin --profile desktop add dsh-gitbash@latest
+dsh plugin --profile desktop add '@kinhirozane/dsh-gitbash@latest'
 ```
 
 </details>
@@ -112,7 +114,7 @@ dsh plugin --profile desktop add dsh-gitbash@latest
 Use the ordinary `dsh` CLI.
 
 ```powershell
-dsh plugin --profile web add dsh-gitbash@latest
+dsh plugin --profile web add '@kinhirozane/dsh-gitbash@latest'
 ```
 
 </details>
@@ -129,7 +131,7 @@ Remove the plugin from each profile where it is installed.
 Use the `dsh` CLI bundled with DSH Desktop (not the standalone CLI installed from npm). Completely exit DSH Desktop before running a profile-management command.
 
 ```powershell
-dsh plugin --profile desktop remove dsh-gitbash
+dsh plugin --profile desktop remove '@kinhirozane/dsh-gitbash'
 ```
 
 </details>
@@ -140,7 +142,7 @@ dsh plugin --profile desktop remove dsh-gitbash
 Use the ordinary `dsh` CLI.
 
 ```powershell
-dsh plugin --profile web remove dsh-gitbash
+dsh plugin --profile web remove '@kinhirozane/dsh-gitbash'
 ```
 
 </details>
