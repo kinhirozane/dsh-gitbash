@@ -34,7 +34,7 @@ Install the latest version with the DSH CLI.
 Use the `dsh` CLI bundled with DSH Desktop (not the standalone CLI installed from npm). Completely exit DSH Desktop before running a profile-management command.
 
 ```powershell
-dsh plugin --profile desktop add '@kinhirozane/dsh-gitbash@latest'
+dsh plugin --profile desktop add @kinhirozane/dsh-gitbash@latest
 ```
 
 </details>
@@ -45,7 +45,7 @@ dsh plugin --profile desktop add '@kinhirozane/dsh-gitbash@latest'
 Use the ordinary `dsh` CLI.
 
 ```powershell
-dsh plugin --profile web add '@kinhirozane/dsh-gitbash@latest'
+dsh plugin --profile web add @kinhirozane/dsh-gitbash@latest
 ```
 
 </details>
@@ -103,7 +103,7 @@ Upgrade by running the same `add @kinhirozane/dsh-gitbash@latest` command again;
 Use the `dsh` CLI bundled with DSH Desktop (not the standalone CLI installed from npm). Completely exit DSH Desktop before running a profile-management command.
 
 ```powershell
-dsh plugin --profile desktop add '@kinhirozane/dsh-gitbash@latest'
+dsh plugin --profile desktop add @kinhirozane/dsh-gitbash@latest
 ```
 
 </details>
@@ -114,7 +114,7 @@ dsh plugin --profile desktop add '@kinhirozane/dsh-gitbash@latest'
 Use the ordinary `dsh` CLI.
 
 ```powershell
-dsh plugin --profile web add '@kinhirozane/dsh-gitbash@latest'
+dsh plugin --profile web add @kinhirozane/dsh-gitbash@latest
 ```
 
 </details>
@@ -131,7 +131,7 @@ Remove the plugin from each profile where it is installed.
 Use the `dsh` CLI bundled with DSH Desktop (not the standalone CLI installed from npm). Completely exit DSH Desktop before running a profile-management command.
 
 ```powershell
-dsh plugin --profile desktop remove '@kinhirozane/dsh-gitbash'
+dsh plugin --profile desktop remove @kinhirozane/dsh-gitbash
 ```
 
 </details>
@@ -142,7 +142,7 @@ dsh plugin --profile desktop remove '@kinhirozane/dsh-gitbash'
 Use the ordinary `dsh` CLI.
 
 ```powershell
-dsh plugin --profile web remove '@kinhirozane/dsh-gitbash'
+dsh plugin --profile web remove @kinhirozane/dsh-gitbash
 ```
 
 </details>
