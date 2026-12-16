@@ -15,7 +15,7 @@ A Git Bash shell integration for [DeepSeek Harness (DSH)](https://github.com/dee
 ## Requirements
 
 - **Operating system:** Windows (`win32`).
-- **DSH version:** `0.3.0-rc.1`. Other versions have not been verified.
+- **DSH version:** `>=0.3.0-rc.1 <0.4.0-0`. Other versions have not been verified.
 - **Git for Windows:** A working installation that includes `bin/bash.exe`.
 
 The plugin automatically locates Git Bash in standard installation directories or through a `PATH` entry containing `git.exe`.

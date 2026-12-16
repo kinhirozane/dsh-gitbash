@@ -2,7 +2,7 @@
 #
 # A Loader patch targets the shipped declaration by its row id; the shipped
 # @deepseek-ai/dsh-web-app file mounts the PowerShell tool on Windows. This
-# complete DSH 0.3.0-rc.1 declaration makes two changes:
+# complete DSH 0.3.0-rc.2 declaration makes two changes:
 #   * the tool-bash row becomes one `git-bash` group that isolates `shell` and
 #     mounts the Git Bash executor beside the shared `bash` tool, so the Host
 #     PowerShell executor is never replaced;
