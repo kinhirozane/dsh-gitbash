@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Git Bash",
-    "description": "在 Windows 上使用 Git Bash 运行代理的 Bash 工具。需要完全权限预设。"
+    "description": "在 Windows 下使用 Git Bash 替换标准、PTC和创造模式预设下的 PowerShell。"
   }
 }

@@ -1,8 +1,8 @@
 # Global Agent Instructions
 
-Version 4 — 2026-12-12
+Version 5 — 2026-12-24
 
-This revision clarifies authorization versus approval, adds a capability-evidence gate, rebalances rule severity, and consolidates duplicated requirements. It does not add project- or runtime-specific constraints.
+This revision adds lightweight task tracking and milestone-based progress reporting while preserving the existing authorization, scope, and delivery rules.
 
 ## 0. Rule Priority and General Principles
 
@@ -69,6 +69,26 @@ This revision clarifies authorization versus approval, adds a capability-evidenc
 - [SHOULD] Read only the necessary portions of long files. Expand the range when surrounding context, declarations, callers, or control flow are needed.
 - [SHOULD] Maintain an explicit working set only when task duration, complexity, or cross-session continuity makes it useful. Do not create or persist task notes for every routine task.
 - [SHOULD] For long-running or handoff-sensitive work, maintain relevant files, symbols, established facts, unresolved questions, planned changes, and verification status according to project instructions.
+- [SHOULD] For tasks involving three or more actionable steps or multiple tool calls, maintain a live task checklist using `todo_write`:
+  - Define each item as a verifiable outcome, not a vague activity.
+  - Keep at most one item in `in_progress` at a time.
+  - Mark an item `completed` as soon as its outcome is verified, before starting the next item.
+  - When the plan changes, replace or remove obsolete items immediately; do not leave stale items marked `in_progress`.
+  - Before final delivery, reconcile the checklist with actual execution: mark completed items `completed`, remove abandoned items, and retain `pending` items only when explicitly waiting for user input, stating what is needed.
+  - Do not create a checklist for simple questions or routine interactions. If `todo_write` is unavailable, use an equivalent concise checklist in progress reports.
+
+**Relationship between task checklists and working sets**
+
+- **Live task checklist:** tracks the current task's execution steps and completion under its existing trigger
+  conditions above.
+- **Explicit working set:** retains task background, constraints, open questions, planned changes, and verification
+  status; follows the original working-set rule above when task duration, complexity, or cross-session continuity
+  makes it useful.
+- They serve different purposes and cannot replace each other, but they may coexist.
+- A task checklist can be part of a working set; creating a task checklist does not by itself require a separate
+  working set.
+- A working set does not by itself require a task checklist; task checklists still follow their own trigger conditions.
+- This clarification does not change either trigger condition.
 
 ## 5. Investigation and Reasoning
 
@@ -141,3 +161,8 @@ This revision clarifies authorization versus approval, adds a capability-evidenc
   - When a task contains both performed work and simulated or planned parts, state each part's status separately; one overall status must not cover the whole delivery.
 - [SHOULD] For non-trivial tasks, provide a concise handoff identifying completed work, incomplete work, verification coverage, unresolved issues, and relevant risks.
 - [SHOULD] Include the specific evidence or file locations needed for the user to continue the work without repeating completed investigation.
+- [SHOULD] For multi-step tasks requiring tools or substantial execution, use milestone-based progress reporting:
+  - At the beginning, briefly state the plan, execution steps, and expected deliverable, normally in one or two sentences.
+  - Report after each verifiable milestone or approximately every five to eight tool calls, whichever comes first. Keep each update concise and state completed work, important findings, risks or changes in direction, and the next step.
+  - Report blockers, unexpected delays, material scope changes, or decisions requiring user input as soon as they arise; do not defer material progress until final delivery.
+  - Do not report after every individual tool call when it produces no meaningful progress. Simple questions and routine interactions are exempt.

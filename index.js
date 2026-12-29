@@ -1,291 +1,280 @@
 /**
- * Git Bash service provider for the `ctx.shell` capability seam, mounted in the
- * same isolated realm as the `bash` tool that consumes it, so the Host's own
- * `ctx.shell` (PowerShell on Windows) is untouched.
+ * Host-level Agent Git Bash integration.
  *
- * Local process mechanics, deadlines, output budgets, spill files, and the
- * model-facing command environment are inherited from
- * `@deepseek-ai/dsh-bash-local`. This provider resolves Git Bash, confines
- * that exact executable through `ctx.sandbox`, classifies confined startup
- * failures, and adds the preset's shell prompt section. Wrapping the resolved
- * path is necessary because a bare `bash` on Windows can resolve to WSL.
+ * One Host row manages the private shell for every live Windows standard, PTC,
+ * or CORDIS Agent. For each Agent it creates a same-key child scope, isolates
+ * the `shell` service in that scope, mounts one GitBashExecutor plus the
+ * official tool-bash in that isolate, and hides the inherited PowerShell tool
+ * and prompt for that Agent only. The Host shell and non-target Agents are
+ * never changed.
  *
  * @module dsh-gitbash
  */
 
-import { LocalBashExecutor } from '@deepseek-ai/dsh-bash-local'
-import {
-  SandboxUnavailableError,
-  classifyRunnerFailure,
-  isRunnerSpawnFailure,
-  matchesSignature,
-} from '@deepseek-ai/dsh-sandbox'
-import z from '@deepseek-ai/schemastery'
-import { resolveGitBashPath } from './git-bash.js'
+import { createScope } from '@deepseek-ai/dsh-scope'
+import * as toolBash from '@deepseek-ai/dsh-tool-bash'
+import GitBashExecutor from './git-bash-executor.js'
 
-/** Windows exit status of a process the CRT/loader failed to initialize (`STATUS_DLL_INIT_FAILED`). */
-const WINDOWS_DLL_INIT_FAILED = 3221225794
+/** Cordis plugin name. */
+export const name = '@kinhirozane/dsh-gitbash'
 
 /**
- * MSYS2 fatal-startup diagnostics used to recognize a confined Git Bash process
- * that could not initialize. A marker is only considered together with the
- * failed-initialization status; ordinary command output is not classified from
- * the marker alone.
+ * Preset identities that receive Agent-private Git Bash. Membership is exact:
+ * composedPreset() returns the Agent's bound preset id, never a parent or a
+ * similarly named preset. The official standard, PTC, and CORDIS definitions
+ * disable their preset-local tool-bash row on Windows, so this integration
+ * mounts the only Bash tool in each target Agent's private shell scope.
  */
-const MSYS_STARTUP_FAILURE_MARKER = '*** fatal error - '
-const MSYS_STARTUP_FAILURE_OBJECTS = ['couldn\'t create signal pipe', 'NtCreateDirectoryObject', 'CreateFileMapping']
+const TARGET_PRESETS = new Set(['standard', 'ptc', 'cordis'])
+
+/** This integration runs only on Windows. */
+const WINDOWS = process.platform === 'win32'
 
 /**
- * Detect the known MSYS2 startup-failure symptom in a confined run. A match is
- * treated as a failure to launch Git Bash, so the command never ran.
- * @param {import('@deepseek-ai/dsh-shell').ShellRunResult} result - settled confined run.
- * @returns {string | undefined} the matched runtime line, or undefined when the
- * startup failure is not recognized.
+ * Services required before an integration can be mounted. The manager itself
+ * uses the first four; the remaining services are required by the private
+ * executor and the official bash tool, so the row stays inactive in profiles
+ * that cannot host them instead of leaving half-mounted scopes.
  */
-function msysStartupFailure(result) {
-  if (result.exitCode !== WINDOWS_DLL_INIT_FAILED) return undefined
-  return result.stderr.text.split('\n').find(line => line.includes(MSYS_STARTUP_FAILURE_MARKER)
-    && MSYS_STARTUP_FAILURE_OBJECTS.some(object => line.includes(object)))?.trim()
-}
+export const inject = [
+  'agents',
+  'agentPresets',
+  'tools',
+  'systemPrompt',
+  'shellEnv',
+  'workingDirectory',
+  'subprocess',
+  'sandbox',
+  'sandboxPolicy',
+]
 
-/**
- * Plugin config: the local bash executor's knobs (restated in this standalone
- * schema) plus the Git Bash executable. Keep the defaults in step with
- * `@deepseek-ai/dsh-bash-local`; the inherited `resolve` validates the resolved
- * values with `assertServiceableBashConfig`.
- */
-export const Config = z.object({
-  /** Default working directory for commands (default: process.cwd()). */
-  cwd: z.string().volatile(),
-  /** Default foreground timeout in milliseconds. */
-  timeoutMs: z.number().default(120_000).volatile(),
-  /** Upper bound for per-call timeout overrides. */
-  maxTimeoutMs: z.number().default(600_000).volatile(),
-  /** Per-stream in-memory output cap; overflow spills to a temp file. */
-  maxOutputBytes: z.number().default(64_000).volatile(),
-  /** Per-stream spill-file cap; larger streams retain only their in-memory tail. */
-  maxSpillBytes: z.number().default(64 * 1024 * 1024).volatile(),
-  /** Grace period for kill escalation and inherited pipes. */
-  graceMs: z.number().default(3_000).volatile(),
+/** One mounted Agent integration. */
+class AgentIntegration {
   /**
-   * Explicit Git Bash executable (`.../Git/bin/bash.exe`). When omitted, a Git
-   * for Windows installation is probed; a bare `bash` on PATH is never used
-   * because on a WSL host it names the Windows Subsystem for Linux.
+   * @param {object} agent - owning Agent.
+   * @param {import('@deepseek-ai/dsh-scope').Scope} scope - Agent-scoped registrations.
+   * @param {object} shellCtx - isolated child context that owns the Shell provider.
+   * @param {object} executor - GitBashExecutor plugin fiber.
+   * @param {object} toolBashFiber - official tool-bash plugin fiber.
    */
-  bashPath: z.string().volatile(),
-})
-
-/**
- * Decorate the handle's foreground projection in place, memoized once. The
- * handle keeps its identity because per-process sandbox facts key on it.
- * @param {import('@deepseek-ai/dsh-shell').ShellExecution} execution - live handle.
- * @param {(result: import('@deepseek-ai/dsh-shell').ShellRunResult) => object} map - result transform.
- * @param {(error: unknown) => never} [mapError] - rejection transform.
- * @returns {import('@deepseek-ai/dsh-shell').ShellExecution} the same handle.
- */
-function decorateResult(execution, map, mapError) {
-  const base = execution.result.bind(execution)
-  /** @type {Promise<object> | undefined} */
-  let decorated
-  execution.result = () => {
-    decorated ??= base().then(map, mapError)
-    return decorated
+  constructor(agent, scope, shellCtx, executor, toolBashFiber) {
+    this.agent = agent
+    this.scope = scope
+    this.shellCtx = shellCtx
+    this.executor = executor
+    this.toolBash = toolBashFiber
+    this.state = 'mounted'
+    this.disposal = undefined
   }
-  return execution
+
+  /** Dispose this Agent's scope exactly once. */
+  dispose() {
+    if (this.disposal !== undefined) return this.disposal
+    this.state = 'disposing'
+    this.disposal = Promise.resolve().then(() => this.scope.dispose()).then(
+      () => { this.state = 'disposed' },
+      (error) => {
+        this.state = 'disposed'
+        throw error
+      },
+    )
+    return this.disposal
+  }
 }
 
-/**
- * Git Bash executor over `ctx.subprocess`, confining through `ctx.sandbox`.
- * Commands run as `<git-bash> -c <command>`; a confined mode wraps that argv in
- * the selected runner and reports the sandbox facts the `bash` tool renders.
- *
- * State uses plain properties, not `#private` fields: Cordis exposes a Service
- * through a scoped proxy, and a private field is unreadable through that proxy
- * (the shipped executors declare TypeScript-private fields, which are erased).
- */
-export class GitBashExecutor extends LocalBashExecutor {
-  static inject = ['subprocess', 'sandbox', 'sandboxPolicy', 'systemPrompt']
-
-  static Config = Config
-
+/** Owns the per-Agent integrations and their serialized synchronization. */
+class AgentIntegrationManager {
   /**
-   * Per-process confinement facts retained until settlement, so overlapping
-   * calls classify each process against the runner facts it actually used.
-   */
-  processFacts = new Map()
-
-  /**
-   * @param {import('@deepseek-ai/cordis').Context} ctx - owning context.
-   * @param {object} config - validated plugin config.
+   * @param {import('@deepseek-ai/cordis').Context} ctx - Host plugin context.
+   * @param {object} config - raw GitBashExecutor config from this plugin's row.
    */
   constructor(ctx, config) {
-    super(ctx, config)
-    this.sandboxModeValue = ctx.sandboxPolicy.defaultMode
-    this.declaredBashPath = config.bashPath.get()
-    this.resolvedBashPath = undefined
-    ctx.systemPrompt.section({
-      name: 'shell:git-bash',
-      // Immediately before the official `tool:bash` section (order 1000).
-      order: 990,
-      text: 'The current command execution environment is Git Bash (MSYS2 Bash) on Windows. '
-        + 'Run shell commands through the `bash` tool using Bash syntax; PowerShell cmdlets and '
-        + '`$env:` syntax are not valid in this shell.',
-      retirement: 'The Git Bash shell environment guidance no longer applies.',
+    this.ctx = ctx
+    this.config = config ?? {}
+    this.integrations = new Map()
+    this.queue = Promise.resolve()
+    this.closing = false
+    this.closePromise = undefined
+  }
+
+  /**
+   * @param {object} agent - live Agent.
+   * @returns {boolean} whether the Agent qualifies for this integration.
+   */
+  isEligible(agent) {
+    // Match only the exact preset identity bound to this Agent.
+    return WINDOWS && TARGET_PRESETS.has(this.ctx.agentPresets.composedPreset(agent.ctx))
+  }
+
+  /** Log a synchronization or cleanup problem without taking down the Agent. */
+  warn(message, error) {
+    this.ctx.logger.warn(`git-bash agent integration: ${message}: ${String(error)}`)
+  }
+
+  /**
+   * Run one operation after every earlier synchronization. The stored tail
+   * never rejects, so one failing operation cannot poison later events.
+   */
+  enqueue(operation) {
+    const run = this.queue.then(operation, operation)
+    this.queue = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  /** Synchronize one Agent after its status may have changed. */
+  sync(agent) {
+    if (this.closing) return Promise.resolve()
+    return this.enqueue(() => this.reconcile(agent)).catch((error) => {
+      this.warn(`sync failed for agent "${agent.id}"`, error)
     })
   }
 
-  /** The configured default mode — the capability fact the tool layer reads. */
-  get sandboxMode() {
-    return this.sandboxModeValue
+  /** Scan all live Agents after activation. */
+  syncAll() {
+    if (this.closing) return Promise.resolve()
+    return this.enqueue(async () => {
+      for (const agent of this.ctx.agents.list()) {
+        await this.reconcile(agent)
+      }
+    }).catch((error) => {
+      this.warn('initial Agent scan failed', error)
+    })
   }
 
-  /**
-   * Resolved program descriptor for inspection and reporting. An unresolvable
-   * installation reports no program here instead of throwing; execution reports
-   * the resolution diagnostic itself.
-   */
-  get program() {
-    const resolved = this.resolveProgram()
-    return resolved === undefined ? undefined : { dialect: 'bash', executable: resolved }
+  /** Remove one Agent's integration after its disposal event. */
+  forget(agent) {
+    if (this.closing) return Promise.resolve()
+    return this.enqueue(async () => {
+      const integration = this.integrations.get(agent)
+      if (integration !== undefined) await this.remove(agent, integration)
+    }).catch((error) => {
+      this.warn(`cleanup failed for agent "${agent.id}"`, error)
+    })
   }
 
-  /**
-   * Stamp a complete per-call policy onto the spec. Tool calls supply the
-   * session's resolved policy; lower-level callers fall back to deployment policy.
-   * @param {import('@deepseek-ai/dsh-shell').ShellExecRequest} request - caller request.
-   * @returns {import('@deepseek-ai/dsh-shell').ShellExecSpec} resolved spec.
-   */
-  resolve(request) {
-    return { ...super.resolve(request), sandboxPolicy: request.sandboxPolicy ?? this.ctx.sandboxPolicy.resolve() }
-  }
-
-  /**
-   * Spawn the command under the resolved policy: unconfined under
-   * `danger-full-access`, otherwise wrapped in the selected sandbox runner.
-   * @param {import('@deepseek-ai/dsh-shell').ShellExecSpec} spec - resolved execution settings.
-   * @returns {Promise<import('@deepseek-ai/dsh-shell').ShellExecution>} the live execution handle.
-   */
-  async execute(spec) {
-    // Resolve first so a missing installation fails with its own diagnostic
-    // instead of the inherited path's dereference of an undefined program.
-    const executable = this.executable()
-    const policy = spec.sandboxPolicy
-    const { mode } = policy
-    if (mode === 'danger-full-access') {
-      return decorateResult(
-        await super.execute(spec),
-        result => ({ ...result, sandbox: { mode, denied: false } }),
-      )
+  /** Add, keep, or remove one Agent integration according to its current preset. */
+  async reconcile(agent) {
+    if (this.closing) return
+    try {
+      if (!this.isEligible(agent)) {
+        const existing = this.integrations.get(agent)
+        if (existing !== undefined) await this.remove(agent, existing)
+        return
+      }
+      if (this.integrations.has(agent)) return
+      await this.mount(agent)
+    } catch (error) {
+      this.warn(`sync failed for agent "${agent.id}"`, error)
     }
-    /** @type {import('@deepseek-ai/dsh-sandbox').ConfinedArgv | undefined} */
-    let confined
-    const execution = await this.executeArgv(spec, async (signal) => {
-      const prepared = await this.ctx.sandbox.confine([executable, '-c', spec.command], { ...policy, mode }, signal)
-      signal.throwIfAborted()
-      confined = prepared
-      return prepared.argv
-    }, (process) => {
-      const facts = confined
-      this.processFacts.set(process, {
-        mode,
-        enforcement: facts.enforcement,
-        denialSignatures: facts.denialSignatures,
-        runnerFailureRules: facts.runnerFailureRules,
-        runnerProgram: facts.argv[0],
-        workdir: spec.workdir,
-      })
+  }
+
+  /**
+   * Make each in-flight bash call drainable when its Agent scope unloads.
+   *
+   * Tool calls are not Cordis fiber tasks by default. Tracking only this
+   * Agent's bash calls lets scope disposal abort them (through the scope fiber
+   * signal) and await their settlement before tool-bash and the executor are
+   * removed. Detached background jobs remain owned by the Agent and jobs
+   * registry, as they are for every producer.
+   */
+  trackBashCalls(agent, scope) {
+    scope.ctx.on('tools/execute', async (exec, next) => {
+      if (exec.agent !== agent || exec.name !== 'bash') return next()
+      const upstream = exec.signal
+      const scopeSignal = scope.ctx.fiber.signal
+      exec.signal = AbortSignal.any([upstream, scopeSignal])
+      try {
+        // A scope already unloading cannot accept new tasks; the fused signal
+        // still prevents a late dispatch from starting a command body.
+        if (scopeSignal.aborted) return await next()
+        return await scope.ctx.fiber.task(() => next())
+      } finally {
+        exec.signal = upstream
+      }
     })
-    return decorateResult(execution, (result) => {
-      if (confined === undefined) return { ...result, sandbox: { mode, denied: false } }
-      const { enforcement, denialSignatures, runnerFailureRules } = confined
-      // Runner failure outranks denial: the command never ran.
-      const runnerFailure = classifyRunnerFailure(result.exitCode, result.stderr.text, runnerFailureRules)
-      if (runnerFailure !== undefined) throw new SandboxUnavailableError(mode, runnerFailure.detail)
-      // The runner started, but the MSYS2 runtime did not. Treat this as the
-      // sandbox being unavailable, not as a command result, so callers can
-      // escalate instead of reading the runtime's exit status as shell output.
-      const msysFailure = msysStartupFailure(result)
-      if (msysFailure !== undefined) {
-        throw new SandboxUnavailableError(mode, `Git Bash could not start confined: ${msysFailure}`)
-      }
-      return {
-        ...result,
-        sandbox: {
-          mode,
-          denied: matchesSignature(result.exitCode, result.stderr.text, denialSignatures),
-          enforcement,
-        },
-      }
-    }, (error) => {
-      // An upstream abort stays cancellation even when it prevents the spawn.
-      if (spec.signal?.aborted === true) spec.signal.throwIfAborted()
-      if (confined !== undefined && isRunnerSpawnFailure(error, confined.argv[0], spec.workdir)) {
-        throw new SandboxUnavailableError(mode, String(error))
+  }
+
+  /** Build one private scope and mount its isolated Shell and official bash tool. */
+  async mount(agent) {
+    let scope
+    try {
+      scope = createScope(agent.ctx, agent)
+      const shellCtx = scope.ctx.isolate('shell')
+      this.trackBashCalls(agent, scope)
+
+      // Mount the provider first, then the official consumer in the same branch.
+      const executor = await shellCtx.plugin(GitBashExecutor, this.config)
+      const toolBashFiber = await shellCtx.plugin(toolBash, {})
+
+      // Tool visibility and Prompt are separate layers; both stay Agent-scoped.
+      scope.ctx.tools.restrict({ deny: ['pwsh'] })
+      scope.ctx.systemPrompt.section({
+        name: 'tool:pwsh',
+        order: scope.ctx.systemPrompt.getSectionOrder('TOOL_PWSH'),
+        text: '',
+      })
+
+      this.integrations.set(agent, new AgentIntegration(agent, scope, shellCtx, executor, toolBashFiber))
+    } catch (error) {
+      if (scope !== undefined) {
+        try {
+          await scope.dispose()
+        } catch (disposeError) {
+          this.warn(`rollback failed for agent "${agent.id}"`, disposeError)
+        }
       }
       throw error
-    })
-  }
-
-  /**
-   * Stamp per-process sandbox facts before settlement. Full-access processes
-   * have no entry; a signal death is not a denial.
-   * @param {import('@deepseek-ai/dsh-shell').ShellProcess} process - settled handle.
-   * @param {string} stderr - retained stderr tail.
-   * @param {boolean} providerRejected - whether the subprocess provider rejected.
-   * @param {unknown} [providerError] - the provider rejection reason.
-   */
-  onProcessDone(process, stderr, providerRejected, providerError) {
-    const facts = this.processFacts.get(process)
-    if (facts !== undefined) {
-      this.processFacts.delete(process)
-      // A provider rejection names no public stage; attribute it to the runner
-      // only when the error itself names argv[0].
-      const runnerFailed = providerRejected
-        ? isRunnerSpawnFailure(providerError, facts.runnerProgram, facts.workdir)
-        : classifyRunnerFailure(process.exitCode, stderr, facts.runnerFailureRules) !== undefined
-      process.sandbox = {
-        mode: facts.mode,
-        denied: !runnerFailed && matchesSignature(process.exitCode, stderr, facts.denialSignatures),
-        enforcement: facts.enforcement,
-        ...(runnerFailed ? { runnerFailed } : {}),
-      }
     }
-    super.onProcessDone(process, stderr, providerRejected, providerError)
   }
 
-  /**
-   * Resolve the Git Bash executable, re-probing when the declared config
-   * changes (the config is a live, editable value).
-   * @returns {string} absolute `bash.exe` path.
-   * @throws {Error} with the resolution diagnostic when none is usable.
-   */
-  executable() {
-    const resolved = this.resolveProgram()
-    if (resolved !== undefined) return resolved
-    // Throws the precise reason the resolution failed.
-    return resolveGitBashPath(this.declaredBashPath)
-  }
-
-  /**
-   * The cached resolution for the current declared `bashPath`, or undefined
-   * when Git Bash is not found. Failures are not cached, so installing Git
-   * after startup fixes the next command without a plugin reload.
-   * @returns {string | undefined} absolute `bash.exe` path.
-   */
-  resolveProgram() {
-    const declared = this.config.bashPath.get()
-    if (declared !== this.declaredBashPath) {
-      this.declaredBashPath = declared
-      this.resolvedBashPath = undefined
-    }
-    if (this.resolvedBashPath !== undefined) return this.resolvedBashPath
+  /** Dispose one integration and remove its state before waiting for teardown. */
+  async remove(agent, integration) {
+    this.integrations.delete(agent)
     try {
-      this.resolvedBashPath = resolveGitBashPath(declared)
-    } catch {
-      return undefined
+      await integration.dispose()
+    } catch (error) {
+      this.warn(`cleanup failed for agent "${agent.id}"`, error)
     }
-    return this.resolvedBashPath
+  }
+
+  /** Stop synchronization and dispose every scope owned by this Host plugin. */
+  close() {
+    if (this.closePromise !== undefined) return this.closePromise
+    this.closing = true
+    this.closePromise = (async () => {
+      await this.queue
+      const integrations = [...this.integrations.values()]
+      this.integrations.clear()
+      await Promise.all(integrations.map(async (integration) => {
+        try {
+          await integration.dispose()
+        } catch (error) {
+          this.warn(`cleanup failed for agent "${integration.agent.id}"`, error)
+        }
+      }))
+    })()
+    return this.closePromise
   }
 }
 
-export default GitBashExecutor
+/**
+ * Install the Host-level Agent integration manager.
+ * @param {import('@deepseek-ai/cordis').Context} ctx - Host plugin context.
+ * @param {object} [config] - raw GitBashExecutor config, forwarded per Agent.
+ */
+export function apply(ctx, config = {}) {
+  const manager = new AgentIntegrationManager(ctx, config)
+
+  // Register teardown before listeners so plugin unload stops accepting work
+  // first, drains queued syncs, and only then removes Agent scopes.
+  ctx.effect(() => () => manager.close(), '@kinhirozane/dsh-gitbash')
+
+  ctx.on('agent/created', ({ agent }) => manager.sync(agent))
+  ctx.on('agent-preset/selected', (sessionId) => {
+    const agent = ctx.agents.get(sessionId)
+    if (agent !== undefined) return manager.sync(agent)
+  })
+  ctx.on('agent/disposed', ({ agent }) => manager.forget(agent))
+
+  manager.syncAll()
+}

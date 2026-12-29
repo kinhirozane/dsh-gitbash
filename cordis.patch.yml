@@ -1,0 +1,6 @@
+# Host-level Agent integration manager. It never registers a Host shell and
+# never replaces or copies an Agent preset.
+- insert:
+    - id: '@kinhirozane/dsh-gitbash'
+      name: '@kinhirozane/dsh-gitbash'
+      config: {}

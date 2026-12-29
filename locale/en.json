@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Git Bash",
-    "description": "Use Git Bash as the agent's Bash shell on Windows. Requires the danger-full-access permission preset."
+    "description": "Use Git Bash instead of the PowerShell tool in the Standard, PTC, and CORDIS presets on Windows."
   }
 }

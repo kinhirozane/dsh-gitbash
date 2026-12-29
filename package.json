@@ -1,8 +1,8 @@
 {
   "name": "@kinhirozane/dsh-gitbash",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "license": "MIT",
-  "description": "Runs the DeepSeek Harness (DSH) bash tool through Git Bash on Windows.",
+  "description": "Use Git Bash instead of the PowerShell tool in DeepSeek Harness (DSH)'s Standard, PTC, and CORDIS presets on Windows.",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -11,31 +11,30 @@
   },
   "files": [
     "index.js",
+    "git-bash-executor.js",
     "git-bash.js",
-    "presets",
+    "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
     "README.md"
   ],
   "dsh": {
     "bundle": {
-      "patch": [
-        "./presets/standard.patch.yml",
-        "./presets/ptc.patch.yml",
-        "./presets/cordis.patch.yml"
-      ],
+      "patch": "./cordis.patch.yml",
       "platforms": [
         "win32"
       ]
     }
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+    "dsh": ">=0.4.0-rc.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-bash-local": ">=0.3.0-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-sandbox": ">=0.3.0-rc.1 <0.4.0-0",
-    "@deepseek-ai/schemastery": "^3.20.0"
+    "@deepseek-ai/dsh-bash-local": ">=0.4.0-rc.1",
+    "@deepseek-ai/dsh-sandbox": ">=0.4.0-rc.1",
+    "@deepseek-ai/dsh-scope": ">=0.4.0-rc.1",
+    "@deepseek-ai/dsh-tool-bash": ">=0.4.0-rc.1",
+    "@deepseek-ai/schemastery": "~3.21.0"
   },
   "repository": {
     "type": "git",
